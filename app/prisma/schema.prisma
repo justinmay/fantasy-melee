@@ -1,0 +1,125 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+// Looking for ways to speed up your queries, or scale easily with your serverless or edge functions?
+// Try Prisma Accelerate: https://pris.ly/cli/accelerate-init
+
+generator client {
+  provider = "prisma-client"
+  output   = "../app/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+model User {
+  id           String         @id @default(cuid())
+  email        String         @unique
+  username     String         @unique
+  passwordHash String
+  passwordSalt String
+  avatar       Bytes?
+  createdAt    DateTime       @default(now())
+  updatedAt    DateTime       @updatedAt
+
+  // Leagues this user created (as commissioner)
+  createdLeagues League[]           @relation("LeagueCommissioner")
+  // League memberships
+  memberships    LeagueMember[]
+}
+
+model League {
+  id               String   @id @default(cuid())
+  name             String
+  commissionerId   String
+  benchSize        Int      @default(5)
+  activePlayerLimit Int?    // null = unlimited
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  // The commissioner who created this league
+  commissioner User               @relation("LeagueCommissioner", fields: [commissionerId], references: [id])
+  // Members of this league
+  members      LeagueMember[]
+}
+
+model LeagueMember {
+  id        String   @id @default(cuid())
+  userId    String
+  leagueId  String
+  joinedAt  DateTime @default(now())
+
+  user   User   @relation(fields: [userId], references: [id])
+  league League @relation(fields: [leagueId], references: [id])
+
+  // Players owned by this league member
+  roster RosterPlayer[]
+
+  @@unique([userId, leagueId])
+}
+
+model Player {
+  id              String   @id @default(cuid())
+  tag             String   @unique // Gamertag/handle (e.g., "Mango", "Zain")
+  name            String?  // Real name (optional)
+  country         String?
+  mains           String[] // Main characters (e.g., ["Fox", "Falco"])
+  lastKnownRank   Int?     // Last known world ranking (null if unknown)
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  // Tournament placements
+  placements MajorPlacement[]
+  // Roster assignments
+  rosterAssignments RosterPlayer[]
+}
+
+enum RosterStatus {
+  ACTIVE
+  BENCH
+}
+
+model RosterPlayer {
+  id             String       @id @default(cuid())
+  leagueMemberId String
+  playerId       String
+  status         RosterStatus @default(BENCH)
+  acquiredAt     DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+
+  leagueMember LeagueMember @relation(fields: [leagueMemberId], references: [id], onDelete: Cascade)
+  player       Player       @relation(fields: [playerId], references: [id])
+
+  @@unique([leagueMemberId, playerId])
+}
+
+model Major {
+  id        String   @id @default(cuid())
+  name      String   // e.g., "Genesis 10", "Big House 11"
+  logoUrl   String?
+  size      String   @default("major") // "major" or "supermajor"
+  country   String?  // ISO country code
+  location  String?
+  startDate DateTime
+  endDate   DateTime
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  // Player placements at this major
+  placements MajorPlacement[]
+}
+
+model MajorPlacement {
+  id        String @id @default(cuid())
+  playerId  String
+  majorId   String
+  placement Int?   // Final placement (1st, 2nd, 3rd, etc.) - null for upcoming tournaments
+
+  player Player @relation(fields: [playerId], references: [id])
+  major  Major  @relation(fields: [majorId], references: [id])
+
+  @@unique([playerId, majorId])
+}
+
+
